@@ -1,0 +1,1129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>VacCtrl</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #0f1115; --card: #181b22; --card2: #20242d; --line: #2b303b; --text: #e8eaee; --dim: #8b93a3;
+    --blue: #3d7bfd; --green: #2fbf71; --orange: #f59e0b; --red: #ef4444; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+           background: rgba(15,17,21,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  header svg { height: 26px; width: auto; color: #fff; }
+  header h1 { font-size: 17px; margin: 0; flex: 1; letter-spacing: .3px; }
+  .pill { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--card2); color: var(--dim); white-space: nowrap; }
+  .pill.ok { background: rgba(47,191,113,.15); color: var(--green); }
+  .pill.demo { background: rgba(245,158,11,.15); color: var(--orange); }
+  main { max-width: 680px; margin: 0 auto; padding: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin: 0 0 12px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  .card h2 .grow { flex: 1; }
+  .muted { color: var(--dim); font-size: 13px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .row label { flex: 1; }
+  .row label.sw { flex: none; }
+  .row .help { display: block; color: var(--dim); font-size: 12px; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 10px 14px; background: var(--card2); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--blue); color: #fff; font-weight: 600; }
+  button.danger { background: rgba(239,68,68,.15); color: var(--red); }
+  button.ghost { background: transparent; color: var(--blue); padding: 6px 8px; }
+  button:disabled { opacity: .45; cursor: default; }
+  input, select { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; }
+  input[type=number] { width: 92px; }
+  input:focus, select:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+  .page { display: none; }
+  .page.on { display: block; }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 5; display: flex; background: rgba(15,17,21,.96);
+        border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  nav button { flex: 1; background: none; border-radius: 0; padding: 10px 0 12px; color: var(--dim); font-size: 12px; }
+  nav button b { display: block; font-size: 20px; line-height: 1.2; font-weight: 400; }
+  nav button.on { color: var(--blue); }
+  /* switch */
+  .sw { position: relative; display: inline-block; width: 46px; height: 28px; flex: none; }
+  .sw input { opacity: 0; width: 0; height: 0; }
+  .sw span { position: absolute; inset: 0; background: var(--line); border-radius: 99px; transition: .15s; }
+  .sw span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: .15s; }
+  .sw input:checked + span { background: var(--green); }
+  .sw input:checked + span::after { transform: translateX(18px); }
+  /* home */
+  .hero { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 14px; }
+  .bigbtn { width: 170px; height: 170px; border-radius: 50%; font-size: 26px; font-weight: 700; letter-spacing: 1px;
+            background: radial-gradient(circle at 50% 35%, #2a2f3a, #171a20); border: 3px solid var(--line); color: var(--dim);
+            box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  .bigbtn.active { border-color: var(--green); color: #fff; box-shadow: 0 0 0 6px rgba(47,191,113,.12), 0 10px 30px rgba(0,0,0,.4); }
+  .bigbtn small { display: block; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--dim); margin-top: 4px; }
+  .flapstate { font-size: 20px; font-weight: 700; }
+  .banner { border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; font-size: 14px; display: none; }
+  .banner.on { display: block; }
+  .banner.auto { background: rgba(61,123,253,.13); color: #9dbbff; }
+  .banner.latch { background: rgba(245,158,11,.13); color: #fcd28a; }
+  .banner.fault { background: rgba(239,68,68,.14); color: #ffb4b4; }
+  .banner.sim { background: rgba(168,85,247,.15); color: #d8b4fe; }
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .tile { background: var(--card2); border-radius: 12px; padding: 10px 12px; }
+  .tile .v { font-size: 20px; font-weight: 650; }
+  .tile .l { font-size: 12px; color: var(--dim); }
+  .gauge { display: flex; justify-content: center; }
+  /* rules */
+  .live { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .live div { background: var(--card2); border-radius: 10px; padding: 8px; text-align: center; }
+  .live b { display: block; font-size: 18px; }
+  .live b small { font-size: 11px; font-weight: 500; color: var(--dim); }
+  .live span { font-size: 11px; color: var(--dim); }
+  .live .stale b { color: var(--dim); font-weight: 400; }
+  .rule { background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 10px 0; }
+  .rule.off { opacity: .55; }
+  .rule.firing { border-color: var(--green); box-shadow: 0 0 0 3px rgba(47,191,113,.15); }
+  .rhead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .prio { width: 26px; height: 26px; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: none; }
+  .rhead input[type=text] { flex: 1; min-width: 0; font-weight: 600; }
+  .sent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0; }
+  .kw { font-size: 11px; font-weight: 800; color: var(--blue); letter-spacing: .6px; min-width: 34px; }
+  .unit { color: var(--dim); font-size: 13px; }
+  .rfoot { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .desc { flex: 1 1 100%; font-size: 12px; color: var(--dim); }
+  .chip { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: var(--line); color: var(--dim); }
+  .chip.fire { background: rgba(47,191,113,.18); color: var(--green); }
+  .chip.wait { background: rgba(61,123,253,.18); color: #9dbbff; }
+  .chip.nodata { background: rgba(245,158,11,.15); color: var(--orange); }
+  .chip.err { background: rgba(239,68,68,.15); color: var(--red); }
+  .tools { margin-left: auto; display: flex; gap: 4px; }
+  .tools button { padding: 6px 9px; font-size: 13px; }
+  .savebar { position: sticky; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 4; display: none; gap: 8px; align-items: center;
+             background: #1d2b4d; border: 1px solid #2f4c8f; border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+  .savebar.on { display: flex; }
+  .savebar span { flex: 1; font-size: 14px; }
+  .sliders .row input[type=range] { flex: 1; }
+  .sliders .row output { width: 74px; text-align: right; font-variant-numeric: tabular-nums; }
+  .preview { margin-top: 8px; padding: 10px; border-radius: 10px; background: var(--card2); font-size: 14px; }
+  .presets button { display: block; width: 100%; text-align: left; margin: 6px 0; }
+  details > summary { cursor: pointer; color: var(--blue); }
+  #log { font: 12px/1.35 ui-monospace, Consolas, monospace; white-space: pre-wrap; max-height: 180px; overflow: auto; color: var(--dim); }
+  .bar { height: 10px; background: var(--card2); border-radius: 99px; overflow: hidden; margin: 10px 0; }
+  .bar div { height: 100%; width: 0; background: var(--blue); transition: width .2s; }
+  #toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 9;
+           background: #2a2f3a; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; display: none; max-width: 90vw; }
+  #toast.on { display: block; }
+  .center { text-align: center; }
+  .stack > * + * { margin-top: 10px; }
+  .keyin { font-size: 24px; letter-spacing: 6px; text-align: center; width: 100%; font-variant-numeric: tabular-nums; }
+  .err { color: var(--red); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="225 60 290 268" aria-label="logo"><g fill="currentColor"><path d="m374.1 232.75-29.63 56.85-16.17 31.01h53.36l26.83-51.68-26.28-51.73-8.11 15.55Z"/><path d="m367.47 69-11.5 22.49h22.8L367.47 69Zm-56.09 241.59c-11.19-2.65-11.08-12.14.35-28.47h28.56l23.97-45.89h-28.42l31.45-60.51 17.02 33.51 26.29 51.71 19.92 39.19c2.18 5.58.21 8.92-5.92 10.03v8.69h79.56v-9.18h-12l-54.45-100.92-26.09-51.92-2.73-5.42h-83.53L247 304.7c-.86 1.71-2.63 1.91-4.55 1.91h-10.61v12h79.54v-8.02Z"/><path d="M307.93 158.16c-1.94-3.33-2.52-6.3-1.74-8.91.61-2.02 2.56-3.32 4.67-3.32H417.3l-2.56 4.9 26.09 51.91 41.8-80.47c.37-.71.68-1.42 1-2.13 0-.01 0-.02.01-.03l-.03-.04c.36-.82.65-1.65.96-2.48 2.06-4.51 6.78-13.3 15.96-12v-8.62H263.34l33.07 61.19h11.52Z"/></g></svg>
+  <h1>VacCtrl</h1>
+  <span class="pill" id="conn">not connected</span>
+</header>
+
+<main>
+  <!-- ============ CONNECT ============ -->
+  <section class="page on" id="page-connect">
+    <div class="card stack">
+      <h2>Connect to the controller</h2>
+      <div class="muted">Device key: 8 digits on the label under the box. It is remembered on this phone.</div>
+      <input id="key" class="keyin" inputmode="numeric" maxlength="8" placeholder="12345678" autocomplete="off">
+      <button class="primary" id="btnConnect" style="width:100%">Connect</button>
+      <div class="err" id="connErr"></div>
+      <div class="muted" id="bleNote"></div>
+    </div>
+    <div class="card stack">
+      <h2>No controller here?</h2>
+      <div class="muted">Demo mode runs a pretend controller inside this page, so you can try the buttons and build OBD rules.</div>
+      <button id="btnDemo" style="width:100%">Try demo</button>
+    </div>
+  </section>
+
+  <!-- ============ HOME ============ -->
+  <section class="page" id="page-home">
+    <div class="banner fault" id="bFault"></div>
+    <div class="banner auto" id="bAuto"></div>
+    <div class="banner latch" id="bLatch"></div>
+    <div class="banner sim" id="bSim"></div>
+    <div class="card hero">
+      <button class="bigbtn" id="btnToggle">—<small>tap</small></button>
+      <div class="flapstate" id="flapState">Flap —</div>
+      <div class="muted" id="userState"></div>
+    </div>
+    <div class="card">
+      <div class="gauge"><svg id="gauge" width="260" height="150" viewBox="0 0 260 150"></svg></div>
+      <div class="tiles">
+        <div class="tile"><div class="v" id="tPump">—</div><div class="l">Pump</div></div>
+        <div class="tile"><div class="v" id="tVin">—</div><div class="l">Supply</div></div>
+        <div class="tile"><div class="v" id="tValve">—</div><div class="l">Valve current</div></div>
+        <div class="tile"><div class="v" id="tCan">—</div><div class="l">OBD-II</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ RULES ============ -->
+  <section class="page" id="page-rules">
+    <div class="card" id="legacyNote" style="display:none">
+      <h2>Update the firmware first</h2>
+      <div class="muted">This controller runs old firmware without the rule editor. Open <b>Update</b> and install revD-0.4 or newer.</div>
+    </div>
+    <div class="card">
+      <h2><span class="grow">OBD-II auto control</span>
+        <label class="sw"><input type="checkbox" id="oCan"><span></span></label></h2>
+      <div class="row"><label>CAN speed<span class="help">Almost all cars from 2008: 500 kbit/s</span></label>
+        <select id="oKbps"><option value="500">500 kbit/s</option><option value="250">250 kbit/s</option></select></div>
+      <div class="row"><label>Ask a silent OBD port<span class="help">Needed on cars with a gateway (most newer cars)</span></label>
+        <label class="sw"><input type="checkbox" id="oProbe"><span></span></label></div>
+      <div class="row"><label>Controller ON means<span class="help">Check once on the car: which way does the flap go when ON?</span></label>
+        <select id="oOpenIs"><option value="1">flap OPEN</option><option value="0">flap CLOSED</option></select></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="grow">Live car data</span><span class="muted" id="canText"></span></h2>
+      <div class="live" id="liveVals"></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="grow">Rules</span><span class="muted" id="ruleCount"></span></h2>
+      <div class="muted">Checked top to bottom: the first rule that is true controls the flap. The switch or this
+        page always wins — after you override, rules wait until none of them is true.</div>
+      <div id="ruleList"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap">
+        <button id="btnAddRule">+ New rule</button>
+        <button id="btnPresets">Presets</button>
+        <button id="btnExport" class="ghost">Export</button>
+        <button id="btnImport" class="ghost">Import</button>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+      </div>
+      <div class="presets" id="presetList" style="display:none"></div>
+      <div class="savebar" id="saveBar"><span id="saveText">Rules changed</span>
+        <button id="btnRevert">Undo</button><button class="primary" id="btnSaveRules">Save to controller</button></div>
+    </div>
+
+    <div class="card sliders">
+      <h2><span class="grow">Test the rules</span></h2>
+      <div class="muted" id="testNote">Move the sliders: the preview shows what your rules (even unsaved) would do.</div>
+      <div id="sliderList"></div>
+      <div class="preview" id="preview">—</div>
+      <div style="display:flex; gap:8px; margin-top:10px" id="simButtons">
+        <button id="btnSim">Send to controller (2 min)</button>
+        <button id="btnSimOff" class="ghost">Stop</button>
+      </div>
+      <div class="muted" id="simNote" style="margin-top:6px">Bench test: the controller uses these values instead of the car for 2 minutes and really moves the flap. Refused while the car is moving.</div>
+    </div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section class="page" id="page-settings">
+    <div id="settingsForm"></div>
+    <div class="savebar" id="setBar"><span>Settings changed</span>
+      <button id="btnSetRevert">Undo</button><button class="primary" id="btnSetSave">Save</button></div>
+    <div class="card">
+      <h2>Controller</h2>
+      <div class="row"><label>Add a new phone<span class="help">Opens pairing for 2 minutes (or power the box up)</span></label><button id="btnPair">Open pairing</button></div>
+      <div class="row"><label>Forget all phones<span class="help">Every phone must pair again</span></label><button class="danger" id="btnForget">Forget</button></div>
+      <div class="row"><label>Restart controller</label><button id="btnReboot">Restart</button></div>
+      <div class="row"><label>Forget the key on this phone</label><button id="btnForgetKey">Forget key</button></div>
+      <div class="row"><label>Disconnect</label><button id="btnDisconnect">Disconnect</button></div>
+    </div>
+    <div class="card"><details><summary>Log</summary><div id="log"></div></details></div>
+  </section>
+
+  <!-- ============ UPDATE ============ -->
+  <section class="page" id="page-update">
+    <div class="card stack">
+      <h2>Firmware update</h2>
+      <div class="muted">Installed: <b id="fwVer">—</b></div>
+      <div class="muted">Choose <b>firmware.signed.bin</b>. Files that are not signed by us are refused by the controller.
+        Keep the phone close and the page open until it restarts (about 1–2 minutes).</div>
+      <input type="file" id="fwFile" accept=".bin">
+      <button class="primary" id="btnOta">Upload</button>
+      <div class="bar"><div id="otaBar"></div></div>
+      <div class="muted" id="otaText"></div>
+    </div>
+  </section>
+</main>
+
+<nav id="tabs" style="display:none">
+  <button data-page="home" class="on"><b>⌂</b>Home</button>
+  <button data-page="rules"><b>⚙︎</b>OBD rules</button>
+  <button data-page="settings"><b>☰</b>Settings</button>
+  <button data-page="update"><b>⤓</b>Update</button>
+</nav>
+<div id="toast"></div>
+
+<script src="rules-engine.js"></script>
+<script>
+"use strict";
+const R = window.VacRules;
+const $ = id => document.getElementById(id);
+const SVC = "6e7a1000-5c6f-4c1e-9a3b-7d0a5f3c2b10";
+const UUID = {
+  status: "6e7a1001-5c6f-4c1e-9a3b-7d0a5f3c2b10",
+  cmd: "6e7a1002-5c6f-4c1e-9a3b-7d0a5f3c2b10",
+  reply: "6e7a1003-5c6f-4c1e-9a3b-7d0a5f3c2b10",
+  ota: "6e7a1004-5c6f-4c1e-9a3b-7d0a5f3c2b10",
+};
+const FAULTS = [
+  "",
+  "F1 No vacuum rise after the pump started — check the pump and hoses.",
+  "F2 Pump ran too long — big leak somewhere (hose off, actuator torn).",
+  "F3 Pressure sensor problem.",
+  "F4 Valve not connected — check the valve plug and wires.",
+  "F5 Valve over-current / motor stuck.",
+  "F6 Supply voltage out of range.",
+  "F7 Slow leak: pump restarts too often.",
+];
+const CAN_TEXT = ["off", "listening", "asking the car", "wrong CAN speed?"];
+
+const app = {
+  link: null, demo: false, status: null, cfg: {}, legacy: false,
+  deviceRules: [], rules: [], rulesMax: R.MAX_RULES, dirty: false, page: "home",
+};
+
+// ------------------------------------------------------------------ helpers
+function toast(text, ms = 2600) {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("on");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("on"), ms);
+}
+function log(text) {
+  const time = new Date().toLocaleTimeString();
+  $("log").textContent = `${time}  ${text}\n` + $("log").textContent.slice(0, 6000);
+}
+function esc(text) {
+  return String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+window.addEventListener("error", e => log("page error: " + e.message));
+window.addEventListener("unhandledrejection", e => log("error: " + (e.reason && e.reason.message || e.reason)));
+
+// ------------------------------------------------------------------ request / reply
+// The controller answers every command with one reply (CONFIG and RULES send several).
+let queue = Promise.resolve();
+let pending = null;
+
+function rpc(cmd, isEnd = () => true, timeoutMs = 4000) {
+  const run = () => new Promise((resolve, reject) => {
+    if (!app.link) {
+      reject(new Error("not connected"));
+      return;
+    }
+    const job = { lines: [], isEnd, resolve, reject };
+    job.timer = setTimeout(() => {
+      if (pending === job) pending = null;
+      reject(new Error("no answer to " + cmd.split(" ")[0]));
+    }, timeoutMs);
+    pending = job;
+    app.link.write(cmd).catch(err => {
+      clearTimeout(job.timer);
+      if (pending === job) pending = null;
+      reject(err);
+    });
+  });
+  const result = queue.then(run, run);
+  queue = result.catch(() => {});
+  return result;
+}
+
+async function cmdOk(cmd, okPrefix = "OK") {
+  const [answer] = await rpc(cmd);
+  if (!answer.startsWith(okPrefix)) throw new Error(`${cmd.split(" ")[0]}: ${answer}`);
+  return answer;
+}
+
+function onReply(text) {
+  if (pending) {
+    pending.lines.push(text);
+    if (pending.isEnd(text)) {
+      const job = pending;
+      pending = null;
+      clearTimeout(job.timer);
+      job.resolve(job.lines);
+    }
+    return;
+  }
+  log("controller: " + text);
+  if (text === "SLEEP") toast("Controller went to sleep");
+}
+
+// ------------------------------------------------------------------ Bluetooth link
+class BleLink {
+  async connect() {
+    this.enc = new TextEncoder();
+    const dec = new TextDecoder();
+    this.device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }] });
+    this.device.addEventListener("gattserverdisconnected", () => onDisconnected());
+    const gatt = await this.device.gatt.connect();
+    const service = await gatt.getPrimaryService(SVC);
+    this.ch = {};
+    for (const name in UUID) this.ch[name] = await service.getCharacteristic(UUID[name]);
+    this.ch.reply.addEventListener("characteristicvaluechanged", e => onReply(dec.decode(e.target.value)));
+    await this.ch.reply.startNotifications();            // first encrypted access: the phone bonds
+    this.ch.status.addEventListener("characteristicvaluechanged", e => {
+      try {
+        onStatus(JSON.parse(dec.decode(e.target.value)));
+      } catch (err) {
+        log("bad status: " + err.message);
+      }
+    });
+    await this.ch.status.startNotifications();
+    return this.device.name || "VacCtrl";
+  }
+  write(text) {
+    return this.ch.cmd.writeValueWithResponse(this.enc.encode(text));
+  }
+  writeOta(bytes) {
+    return this.ch.ota.writeValueWithoutResponse(bytes);
+  }
+  disconnect() {
+    if (this.device && this.device.gatt.connected) this.device.gatt.disconnect();
+  }
+}
+
+// ------------------------------------------------------------------ demo controller
+// Pretends to be the controller (same commands and replies) so the page can be tried anywhere.
+// The "Test the rules" sliders act as the car's OBD data.
+class DemoLink {
+  constructor() {
+    this.cfg = { valveMode: 0, switchMode: 0, switchInput: 0, rememberState: 0, activeMeansValveOn: 1,
+                 cutIn: 45, cutOut: 55, pumpStartDuty: 35, pumpRampMs: 600, valveHoldDuty: 60, runTimeout: 40,
+                 motorStallA: 1.2, idleSleepMin: 10, canEnabled: 1, canKbps: 500, canProbe: 1, openIsActive: 1 };
+    this.rules = [R.cloneRule(R.PRESETS[3].rule), R.cloneRule(R.PRESETS[0].rule)];
+    this.engine = new R.RuleEngine();
+    this.user = false;
+    this.vac = 0;
+    this.pump = false;
+    this.car = [0, 850, 0, 8, 85, 22, 8];
+    this.sim = null;
+    this.simUntil = 0;
+    this.staged = [];
+  }
+  async connect() {
+    this.timer = setInterval(() => this.tick(), 100);
+    this.statusTimer = setInterval(() => onStatus(this.status()), 500);
+    return "Demo controller";
+  }
+  disconnect() {
+    clearInterval(this.timer);
+    clearInterval(this.statusTimer);
+    setTimeout(onDisconnected, 0);
+  }
+  reply(text) {
+    setTimeout(() => onReply(text), 25);
+  }
+  async write(text) {
+    await sleep(15);
+    this.handle(text.trim());
+  }
+  async writeOta() {
+    await sleep(1);
+  }
+  values() {
+    return Date.now() < this.simUntil ? this.sim : this.car;
+  }
+  handle(c) {
+    const ok = () => this.reply("OK");
+    if (c.startsWith("AUTH ")) return this.reply("AUTH OK");
+    if (c === "ON" || c === "OFF" || c === "TOGGLE") {
+      this.engine.userOverride();
+      this.user = c === "ON" ? true : c === "OFF" ? false : !this.user;
+      return ok();
+    }
+    if (c === "CONFIG") {
+      const entries = Object.entries(this.cfg).map(([k, v]) => `"${k}":${v}`);
+      this.reply(`{"cfg":1,${entries.slice(0, 9).join(",")}}`);
+      this.reply(`{"cfg":1,${entries.slice(9).join(",")},"rulesMax":8,"fw":"revD-0.4 demo","end":1}`);
+      return;
+    }
+    if (c.startsWith("SET ")) {
+      const [k, v] = c.slice(4).split("=");
+      if (!(k in this.cfg)) return this.reply("ERR key/range");
+      this.cfg[k] = Number(v);
+      return ok();
+    }
+    if (c === "RULES") {
+      this.rules.forEach((r, i) => this.reply(JSON.stringify(Object.assign({ r: i }, r))));
+      return this.reply(`{"rules":${this.rules.length},"max":8}`);
+    }
+    if (c === "RULES BEGIN") {
+      this.staged = [];
+      return ok();
+    }
+    if (c.startsWith("RULES COMMIT ")) {
+      const n = Number(c.slice(13));
+      for (let i = 0; i < n; i++) if (!this.staged[i]) return this.reply("ERR missing rules");
+      this.rules = this.staged.slice(0, n);
+      this.engine = new R.RuleEngine();
+      return this.reply("RULES SAVED " + n);
+    }
+    if (c.startsWith("RULE ")) {
+      const m = c.match(/^RULE (\d+) ((?:-?\d+,){11})(.*)$/);
+      if (!m) return this.reply("ERR rule format");
+      const f = m[2].split(",").slice(0, 11).map(Number);
+      this.staged[Number(m[1])] = { n: m[3], on: f[0], act: f[1], a: [f[2], f[3], f[4]], j: f[5],
+                                     b: [f[6], f[7], f[8]], ms: f[9], hold: Math.max(f[10], R.MIN_HOLD_MS) };
+      return ok();
+    }
+    if (c === "SIM OFF") {
+      this.simUntil = 0;
+      return this.reply("SIM OFF");
+    }
+    if (c.startsWith("SIM ")) {
+      this.sim = [0].concat(c.slice(4).split(" ").map(Number));
+      this.simUntil = Date.now() + 120000;
+      return this.reply("SIM ON");
+    }
+    if (c === "OTA BEGIN" || c.startsWith("OTA BEGIN ")) return this.reply("OTA READY");
+    if (c === "OTA END") return this.reply("OTA ERR signature");
+    if (c === "PAIR") return this.reply("PAIRING OPEN");
+    if (c === "FORGET") return this.reply("BONDS CLEARED");
+    if (c === "REBOOT") return this.reply("OK");
+    return this.reply("ERR unknown");
+  }
+  tick() {
+    const now = Date.now();
+    const values = this.values();
+    const fresh = [false, true, true, true, true, true, true];
+    const sim = now < this.simUntil;
+    this.engine.step(this.rules, values, fresh, now, { enabled: !!this.cfg.canEnabled || sim, openIsActive: this.cfg.openIsActive });
+    this.active = this.engine.force ? this.engine.force > 0 : this.user;
+    // vacuum: held while the valve is energised, pump between cut-in / cut-out
+    const consumer = this.active === !!this.cfg.activeMeansValveOn;
+    this.vac = Math.max(0, this.vac - (consumer ? 0.35 : 0.04));
+    if (this.vac < this.cfg.cutIn) this.pump = true;
+    if (this.vac >= this.cfg.cutOut) this.pump = false;
+    if (this.pump) this.vac = Math.min(70, this.vac + 1.6);
+  }
+  status() {
+    const v = this.values();
+    const sim = Date.now() < this.simUntil;
+    return { active: this.active ? 1 : 0, user: this.user ? 1 : 0, vac: Math.round(this.vac * 10) / 10,
+             pump: this.pump ? 1 : 0, valveA: this.active ? 0.62 : 0, vin: this.pump ? 13.6 : 14.1, fault: 0, leak: 0,
+             mode: this.cfg.valveMode, rpm: v[1], kmh: v[2], thr: v[3], cool: v[4], load: v[5], ped: v[6], fr: 126,
+             auto: this.engine.force, can: this.cfg.canEnabled ? 2 : 0, rule: this.engine.activeRule(),
+             rt: this.engine.mask, lat: this.engine.latched ? 1 : 0, sim: sim ? 1 : 0 };
+  }
+}
+
+// ------------------------------------------------------------------ connect / disconnect
+$("key").value = localStorage.getItem("vacctlKey") || "";
+if (!navigator.bluetooth) {
+  $("bleNote").innerHTML = "This browser has no Bluetooth access. Use <b>Chrome</b> on Android or a PC. " +
+    "iPhone: use the free <b>Bluefy</b> browser app. The page must be opened from an https:// address.";
+}
+
+$("btnConnect").onclick = async () => {
+  const key = $("key").value.trim();
+  $("connErr").textContent = "";
+  if (!/^[0-9]{8}$/.test(key)) {
+    $("connErr").textContent = "Enter the 8-digit device key first.";
+    return;
+  }
+  if (!navigator.bluetooth) {
+    $("connErr").textContent = "Bluetooth is not available in this browser.";
+    return;
+  }
+  try {
+    app.link = new BleLink();
+    const name = await app.link.connect();
+    const [answer] = await rpc("AUTH " + key);
+    if (answer !== "AUTH OK") {
+      if (answer === "AUTH FAIL") localStorage.removeItem("vacctlKey");
+      app.link.disconnect();
+      app.link = null;
+      $("connErr").textContent = answer === "AUTH LOCKED" ? "Too many wrong keys: wait 1 minute." : "Wrong device key.";
+      return;
+    }
+    localStorage.setItem("vacctlKey", key);
+    await afterConnect(name, false);
+  } catch (err) {
+    app.link = null;
+    $("connErr").textContent = err.message.includes("cancelled") ? "" : "Could not connect: " + err.message;
+  }
+};
+
+$("btnDemo").onclick = async () => {
+  app.link = new DemoLink();
+  const name = await app.link.connect();
+  await rpc("AUTH 00000000");
+  await afterConnect(name, true);
+};
+
+async function afterConnect(name, demo) {
+  app.demo = demo;
+  $("conn").textContent = demo ? "DEMO" : "connected";
+  $("conn").className = "pill " + (demo ? "demo" : "ok");
+  $("tabs").style.display = "flex";
+  log("connected to " + name);
+  showPage(location.hash.replace("#", "") || "home");
+  await loadConfig();
+  if (!app.legacy) await loadRules();
+}
+
+function onDisconnected() {
+  app.link = null;
+  app.status = null;
+  $("conn").textContent = "not connected";
+  $("conn").className = "pill";
+  $("tabs").style.display = "none";
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "page-connect"));
+  log("disconnected");
+}
+
+$("btnDisconnect").onclick = () => app.link && app.link.disconnect();
+$("btnForgetKey").onclick = () => {
+  localStorage.removeItem("vacctlKey");
+  $("key").value = "";
+  toast("Key removed from this phone");
+};
+
+// ------------------------------------------------------------------ pages
+function showPage(name) {
+  if (!["home", "rules", "settings", "update"].includes(name)) name = "home";
+  app.page = name;
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("on", p.id === "page-" + name));
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.page === name));
+  history.replaceState(null, "", "#" + name);
+}
+document.querySelectorAll("#tabs button").forEach(b => (b.onclick = () => showPage(b.dataset.page)));
+
+// ------------------------------------------------------------------ status / home
+function flapOpen(active) {
+  return !!active === !!Number(app.cfg.openIsActive);
+}
+
+function onStatus(s) {
+  app.status = s;
+  const btn = $("btnToggle");
+  btn.className = "bigbtn" + (s.active ? " active" : "");
+  btn.innerHTML = (s.active ? "ON" : "OFF") + "<small>tap to turn " + (s.active ? "OFF" : "ON") + "</small>";
+  $("flapState").textContent = "Flap " + (flapOpen(s.active) ? "OPEN" : "CLOSED");
+  $("userState").textContent = s.auto ? `Your choice: ${s.user ? "ON" : "OFF"} (a rule is in control)` : "";
+  $("tPump").textContent = s.pump ? "running" : "stopped";
+  $("tVin").textContent = s.vin.toFixed(1) + " V";
+  $("tValve").textContent = s.valveA.toFixed(2) + " A";
+  $("tCan").textContent = CAN_TEXT[s.can] || "—";
+  drawGauge(s.vac);
+
+  const fault = FAULTS[s.fault] || (s.fault ? "Fault F" + s.fault : "");
+  setBanner("bFault", fault ? fault + " Tap the button to clear." : s.leak ? FAULTS[7] : "");
+  const rule = s.rule >= 0 ? app.deviceRules[s.rule] : null;
+  setBanner("bAuto", rule ? `Rule ${s.rule + 1} “${esc(rule.n)}” holds the flap ${flapOpen(s.active) ? "OPEN" : "CLOSED"}.` : "");
+  setBanner("bLatch", s.lat ? "You overrode the rules. They wait until none of them is true." : "");
+  setBanner("bSim", s.sim ? "Bench test: the controller is using test values, not the car." : "");
+  renderLive();
+  renderChips();
+}
+
+function setBanner(id, html) {
+  $(id).innerHTML = html;
+  $(id).classList.toggle("on", !!html);
+}
+
+$("btnToggle").onclick = async () => {
+  if (!app.status) return;
+  try {
+    await cmdOk(app.status.active ? "OFF" : "ON");
+  } catch (err) {
+    toast(err.message);
+  }
+};
+
+function drawGauge(vac) {
+  const max = 80;
+  const cutIn = Number(app.cfg.cutIn) || 45;
+  const cutOut = Number(app.cfg.cutOut) || 55;
+  const cx = 130, cy = 130, r = 104;
+  const point = (v, rad = r) => {
+    const a = Math.PI * (1 - Math.min(Math.max(v, 0), max) / max);
+    return [cx + rad * Math.cos(a), cy - rad * Math.sin(a)];
+  };
+  const arc = (from, to, color, width) => {
+    const [x1, y1] = point(from);
+    const [x2, y2] = point(to);
+    return `<path d="M${x1} ${y1} A${r} ${r} 0 0 1 ${x2} ${y2}" stroke="${color}" stroke-width="${width}" fill="none" stroke-linecap="round"/>`;
+  };
+  const ok = typeof vac === "number";
+  const [t1x, t1y] = point(cutIn, r + 12);
+  const [t2x, t2y] = point(cutOut, r + 12);
+  $("gauge").innerHTML =
+    arc(0, max, "#2b303b", 14) +
+    arc(cutIn, cutOut, "rgba(47,191,113,.35)", 14) +
+    (ok && vac > 0.5 ? arc(0, vac, "#3d7bfd", 14) : "") +
+    `<circle cx="${t1x}" cy="${t1y}" r="3" fill="#8b93a3"/><circle cx="${t2x}" cy="${t2y}" r="3" fill="#8b93a3"/>` +
+    `<text x="130" y="112" text-anchor="middle" font-size="34" font-weight="700" fill="#e8eaee">${ok ? vac.toFixed(0) : "—"}</text>` +
+    `<text x="130" y="134" text-anchor="middle" font-size="13" fill="#8b93a3">${ok ? "kPa vacuum" : "sensor?"}</text>`;
+}
+
+// ------------------------------------------------------------------ config
+async function loadConfig() {
+  const lines = await rpc("CONFIG", t => t.includes('"end":1') || (t.includes('"fw"') && !t.includes('"cfg"')) || t.startsWith("ERR"));
+  const cfg = {};
+  app.legacy = false;
+  for (const line of lines) {
+    if (!line.startsWith("{")) continue;
+    if (!line.includes('"cfg"')) app.legacy = true;
+    try {
+      Object.assign(cfg, JSON.parse(line));
+    } catch (err) {
+      app.legacy = true;          // old firmware: its single CONFIG reply was cut by the BLE packet size
+    }
+  }
+  app.cfg = cfg;
+  app.rulesMax = cfg.rulesMax || R.MAX_RULES;
+  $("fwVer").textContent = cfg.fw || "old (before revD-0.4)";
+  $("legacyNote").style.display = app.legacy ? "block" : "none";
+  $("oCan").checked = !!Number(cfg.canEnabled);
+  $("oKbps").value = String(cfg.canKbps || 500);
+  $("oProbe").checked = !!Number(cfg.canProbe);
+  $("oOpenIs").value = String(Number(cfg.openIsActive) ? 1 : 0);
+  renderSettings();
+}
+
+async function setNow(key, value, label) {
+  try {
+    await cmdOk(`SET ${key}=${value}`);
+    app.cfg[key] = Number(value);
+    toast(label + " saved");
+  } catch (err) {
+    toast("Not saved: " + err.message);
+    await loadConfig();
+  }
+}
+$("oCan").onchange = e => setNow("canEnabled", e.target.checked ? 1 : 0, "OBD auto control");
+$("oKbps").onchange = e => setNow("canKbps", e.target.value, "CAN speed");
+$("oProbe").onchange = e => setNow("canProbe", e.target.checked ? 1 : 0, "Ask silent port");
+$("oOpenIs").onchange = e => setNow("openIsActive", e.target.value, "Flap direction");
+
+// ------------------------------------------------------------------ live OBD values
+function renderLive() {
+  const s = app.status;
+  if (!s) return;
+  $("liveVals").innerHTML = R.SIGNALS.slice(1).map(sig => {
+    const fresh = (s.fr >> sig.id) & 1;
+    return `<div class="${fresh ? "" : "stale"}"><b>${fresh ? s[sig.key] + " <small>" + sig.unit + "</small>" : "no data"}</b><span>${sig.name}</span></div>`;
+  }).join("");
+  const can = Number(app.cfg.canEnabled) ? "OBD " + (CAN_TEXT[s.can] || "") : "OBD auto is off";
+  $("canText").textContent = s.sim ? "bench test values" : can;
+}
+
+// ------------------------------------------------------------------ rules editor
+async function loadRules() {
+  const lines = await rpc("RULES", t => t.startsWith('{"rules"') || t.startsWith("ERR"));
+  if (lines[lines.length - 1].startsWith("ERR")) {
+    app.legacy = true;
+    $("legacyNote").style.display = "block";
+    return;
+  }
+  app.deviceRules = lines.filter(l => l.startsWith('{"r"')).map(l => {
+    const r = JSON.parse(l);
+    delete r.r;
+    return r;
+  });
+  app.rules = app.deviceRules.map(R.cloneRule);
+  setDirty(false);
+  renderRules();
+}
+
+function setDirty(on) {
+  app.dirty = on;
+  $("saveBar").classList.toggle("on", on);
+  const problems = app.rules.map(R.validateRule).filter(Boolean).length;
+  $("saveText").textContent = problems ? `Fix ${problems} rule${problems > 1 ? "s" : ""} first` : "Rules changed — not on the controller yet";
+  $("btnSaveRules").disabled = problems > 0;
+}
+
+function signalOptions(selected, allowNone) {
+  let html = allowNone ? `<option value="0">—</option>` : "";
+  for (const s of R.SIGNALS.slice(1)) html += `<option value="${s.id}"${s.id === selected ? " selected" : ""}>${s.name}</option>`;
+  return html;
+}
+function opOptions(op) {
+  return `<option value="0"${op === 0 ? " selected" : ""}>≥ at or above</option><option value="1"${op === 1 ? " selected" : ""}>≤ at or below</option>`;
+}
+function condHtml(i, key, cond) {
+  const s = R.SIGNALS[cond[0]] || R.SIGNALS[1];
+  return `<select data-i="${i}" data-f="${key}0">${signalOptions(cond[0], false)}</select>
+          <select data-i="${i}" data-f="${key}1">${opOptions(cond[1])}</select>
+          <input type="number" data-i="${i}" data-f="${key}2" value="${cond[2]}" min="${s.min}" max="${s.max}" step="${s.step}">
+          <span class="unit">${s.unit}</span>`;
+}
+
+function renderRules() {
+  const list = $("ruleList");
+  list.innerHTML = app.rules.map((r, i) => {
+    const second = r.b[0]
+      ? `<div class="sent"><select data-i="${i}" data-f="j"><option value="0"${r.j ? "" : " selected"}>AND</option><option value="1"${r.j ? " selected" : ""}>OR</option></select>
+           ${condHtml(i, "b", r.b)}<button class="ghost" data-i="${i}" data-act="delb" title="remove">✕</button></div>`
+      : `<div class="sent"><span class="kw"></span><button class="ghost" data-i="${i}" data-act="addb">+ second condition (AND / OR)</button></div>`;
+    return `<div class="rule${r.on ? "" : " off"}" id="rule${i}">
+      <div class="rhead"><span class="prio">${i + 1}</span>
+        <input type="text" data-i="${i}" data-f="n" value="${esc(r.n)}" maxlength="${R.NAME_MAX}" aria-label="rule name">
+        <label class="sw" title="rule on/off"><input type="checkbox" data-i="${i}" data-f="on"${r.on ? " checked" : ""}><span></span></label></div>
+      <div class="sent"><span class="kw">IF</span>${condHtml(i, "a", r.a)}</div>
+      ${second}
+      <div class="sent"><span class="kw">FOR</span><input type="number" data-i="${i}" data-f="ms" value="${r.ms / 1000}" min="0" max="60" step="0.1"><span class="unit">s at least</span></div>
+      <div class="sent"><span class="kw">THEN</span><span>flap</span>
+        <select data-i="${i}" data-f="act"><option value="1"${r.act === 1 ? " selected" : ""}>OPEN</option><option value="2"${r.act === 2 ? " selected" : ""}>CLOSED</option></select>
+        <span class="unit">keep</span><input type="number" data-i="${i}" data-f="hold" value="${r.hold / 1000}" min="0.2" max="60" step="0.5"><span class="unit">s after</span></div>
+      <div class="rfoot"><span class="desc" id="desc${i}"></span><span class="chip" id="chip${i}"></span>
+        <div class="tools"><button data-i="${i}" data-act="up" title="higher priority">▲</button><button data-i="${i}" data-act="down" title="lower priority">▼</button>
+          <button data-i="${i}" data-act="dup" title="copy">⧉</button><button class="danger" data-i="${i}" data-act="del" title="delete">✕</button></div></div>
+    </div>`;
+  }).join("") || `<div class="muted" style="padding:14px 0">No rules yet. Add one or start from a preset.</div>`;
+  $("ruleCount").textContent = `${app.rules.length} / ${app.rulesMax}`;
+  $("btnAddRule").disabled = app.rules.length >= app.rulesMax;
+  app.rules.forEach((r, i) => updateDesc(i));
+  renderChips();
+  runPreview();
+}
+
+function updateDesc(i) {
+  const r = app.rules[i];
+  const problem = R.validateRule(r);
+  $("desc" + i).innerHTML = problem ? `<span class="err">⚠ ${esc(problem)}</span>` : esc(R.describeRule(r));
+}
+
+function renderChips() {
+  const s = app.status;
+  app.rules.forEach((r, i) => {
+    const chip = $("chip" + i);
+    const card = $("rule" + i);
+    if (!chip) return;
+    let text = "", cls = "chip";
+    if (app.dirty) {
+      text = "unsaved";
+    } else if (!r.on) {
+      text = "off";
+    } else if (s) {
+      const needs = [r.a[0], r.b[0]].filter(Boolean);
+      const missing = needs.filter(id => !((s.fr >> id) & 1)).map(id => R.SIGNALS[id].name);
+      if (s.rule === i) {
+        text = "IN CONTROL";
+        cls += " fire";
+      } else if ((s.rt >> i) & 1) {
+        text = "true";
+        cls += " wait";
+      } else if (missing.length && !(r.b[0] && r.j)) {
+        text = "no data: " + missing.join(", ");
+        cls += " nodata";
+      } else {
+        text = "not true";
+      }
+    }
+    chip.className = cls;
+    chip.textContent = text;
+    card.classList.toggle("firing", !app.dirty && s && s.rule === i);
+  });
+}
+
+function editRule(i, field, raw) {
+  const r = app.rules[i];
+  const num = Number(raw);
+  switch (field) {
+    case "n": r.n = R.sanitizeName(raw); break;
+    case "on": r.on = raw ? 1 : 0; break;
+    case "act": r.act = num; break;
+    case "j": r.j = num; break;
+    case "ms": r.ms = Math.round(num * 1000); break;
+    case "hold": r.hold = Math.round(num * 1000); break;
+    default: {
+      const cond = field[0] === "a" ? r.a : r.b;
+      const k = Number(field[1]);
+      cond[k] = k === 2 ? Math.round(num) : num;
+      if (k === 0) {                                 // new signal: sensible default value
+        const s = R.SIGNALS[num];
+        cond[2] = Math.min(Math.max(cond[2], s.min), s.max);
+      }
+    }
+  }
+  setDirty(true);
+}
+
+$("ruleList").addEventListener("input", e => {
+  const el = e.target;
+  if (!el.dataset.f) return;
+  const i = Number(el.dataset.i);
+  editRule(i, el.dataset.f, el.type === "checkbox" ? el.checked : el.value);
+  if (el.dataset.f === "on" || el.dataset.f.endsWith("0")) renderRules();
+  else {
+    updateDesc(i);
+    renderChips();
+    runPreview();
+  }
+});
+$("ruleList").addEventListener("change", e => {
+  if (e.target.dataset.f === "n") e.target.value = app.rules[Number(e.target.dataset.i)].n;
+});
+
+$("ruleList").addEventListener("click", e => {
+  const act = e.target.dataset.act;
+  if (!act) return;
+  const i = Number(e.target.dataset.i);
+  const rules = app.rules;
+  if (act === "up" && i > 0) [rules[i - 1], rules[i]] = [rules[i], rules[i - 1]];
+  else if (act === "down" && i < rules.length - 1) [rules[i + 1], rules[i]] = [rules[i], rules[i + 1]];
+  else if (act === "dup" && rules.length < app.rulesMax) rules.splice(i + 1, 0, R.cloneRule(rules[i]));
+  else if (act === "del") rules.splice(i, 1);
+  else if (act === "addb") rules[i].b = [2, R.OP_GE, 50];
+  else if (act === "delb") rules[i].b = [0, 0, 0];
+  else return;
+  setDirty(true);
+  renderRules();
+});
+
+$("btnAddRule").onclick = () => {
+  if (app.rules.length >= app.rulesMax) return;
+  app.rules.push(R.blankRule());
+  setDirty(true);
+  renderRules();
+};
+$("btnPresets").onclick = () => {
+  const box = $("presetList");
+  box.style.display = box.style.display === "none" ? "block" : "none";
+};
+$("presetList").innerHTML = R.PRESETS.map((p, k) => `<button data-k="${k}">+ ${esc(p.title)}</button>`).join("");
+$("presetList").onclick = e => {
+  const k = e.target.dataset.k;
+  if (k === undefined || app.rules.length >= app.rulesMax) return;
+  app.rules.push(R.cloneRule(R.PRESETS[Number(k)].rule));
+  $("presetList").style.display = "none";
+  setDirty(true);
+  renderRules();
+  toast("Added — check the values, then Save");
+};
+
+$("btnRevert").onclick = () => {
+  app.rules = app.deviceRules.map(R.cloneRule);
+  setDirty(false);
+  renderRules();
+};
+
+$("btnSaveRules").onclick = async () => {
+  const btn = $("btnSaveRules");
+  btn.disabled = true;
+  try {
+    await cmdOk("RULES BEGIN");
+    for (let i = 0; i < app.rules.length; i++) await cmdOk(R.ruleToCommand(i, app.rules[i]));
+    await cmdOk("RULES COMMIT " + app.rules.length, "RULES SAVED");
+    await loadRules();
+    toast(`Saved ${app.rules.length} rule${app.rules.length === 1 ? "" : "s"} to the controller`);
+    if (!Number(app.cfg.canEnabled) && app.rules.length) toast("Saved. Turn on “OBD-II auto control” to use them.", 4000);
+  } catch (err) {
+    toast("Not saved: " + err.message, 4000);
+    btn.disabled = false;
+  }
+};
+
+$("btnExport").onclick = () => {
+  const data = JSON.stringify({ vacctlRules: 1, rules: app.rules }, null, 1);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+  a.download = "vacctl-rules.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$("btnImport").onclick = () => $("importFile").click();
+$("importFile").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.rules)) throw new Error("not a rules file");
+    const rules = data.rules.slice(0, app.rulesMax).map(r => ({
+      n: R.sanitizeName(r.n), on: r.on ? 1 : 0, act: Number(r.act), a: r.a.map(Number), j: r.j ? 1 : 0,
+      b: (r.b || [0, 0, 0]).map(Number), ms: Number(r.ms) || 0, hold: Number(r.hold) || 3000,
+    }));
+    app.rules = rules;
+    setDirty(true);
+    renderRules();
+    toast(`Loaded ${rules.length} rules — Save to send them`);
+  } catch (err) {
+    toast("Import failed: " + err.message);
+  }
+};
+
+// ------------------------------------------------------------------ test sliders + preview
+const sliderVals = [0, 850, 0, 8, 85, 22, 8];
+const previewEngine = new R.RuleEngine();
+$("sliderList").innerHTML = R.SIGNALS.slice(1).map(s =>
+  `<div class="row"><label style="flex:0 0 120px">${s.name}</label>
+     <input type="range" data-s="${s.id}" min="${s.min}" max="${s.max}" step="${s.id === 1 ? 50 : 1}" value="${sliderVals[s.id]}">
+     <output id="sv${s.id}">${sliderVals[s.id]} ${s.unit}</output></div>`).join("");
+$("sliderList").addEventListener("input", e => {
+  const id = Number(e.target.dataset.s);
+  if (!id) return;
+  sliderVals[id] = Number(e.target.value);
+  $("sv" + id).textContent = `${sliderVals[id]} ${R.SIGNALS[id].unit}`;
+  if (app.demo && app.link) app.link.car[id] = sliderVals[id];
+});
+
+function runPreview() {
+  const now = Date.now();
+  const fresh = [false, true, true, true, true, true, true];
+  previewEngine.step(app.rules, sliderVals, fresh, now, { enabled: true, openIsActive: 1 });
+  const i = previewEngine.activeRule();
+  const box = $("preview");
+  if (!app.rules.length) {
+    box.textContent = "No rules: the flap only follows the switch / phone.";
+  } else if (i >= 0) {
+    const r = app.rules[i];
+    const waiting = previewEngine.mask & (1 << i) ? "" : " (holding)";
+    box.innerHTML = `<b>Rule ${i + 1} “${esc(r.n)}”</b> → flap <b>${r.act === R.ACT_OPEN ? "OPEN" : "CLOSED"}</b>${waiting}`;
+  } else {
+    const pendingRule = app.rules.findIndex((r, k) => previewEngine.mask & (1 << k));
+    box.textContent = pendingRule >= 0
+      ? `Rule ${pendingRule + 1} is true, waiting for its “for at least” time…`
+      : "No rule is true → the flap follows the switch / phone.";
+  }
+}
+setInterval(runPreview, 250);
+
+$("btnSim").onclick = async () => {
+  try {
+    await cmdOk("SIM " + sliderVals.slice(1).join(" "), "SIM ON");
+    toast("Controller uses the test values for 2 minutes");
+  } catch (err) {
+    toast(err.message);
+  }
+};
+$("btnSimOff").onclick = async () => {
+  try {
+    await cmdOk("SIM OFF", "SIM OFF");
+  } catch (err) {
+    toast(err.message);
+  }
+};
+
+// ------------------------------------------------------------------ settings
+const SETTINGS = [
+  { group: "Switch input", items: [
+    { k: "switchMode", t: "Switch type", opts: [[0, "Push button (tap = on/off)"], [1, "On/off switch"]] },
+    { k: "switchInput", t: "Switch wire", help: "Must match jumper JP1 inside the box",
+      opts: [[0, "Switch to ground / dry contact (JP1 1-2)"], [1, "+12 V wire of a factory switch (JP1 2-3)"]] },
+    { k: "rememberState", t: "Remember ON/OFF after power-up", help: "Push button only", bool: true },
+  ] },
+  { group: "Valve", items: [
+    { k: "valveMode", t: "Valve type", opts: [[0, "Vacuum EUV valve + pump"], [1, "Electric motor flap"]] },
+    { k: "activeMeansValveOn", t: "ON powers the EUV valve", bool: true },
+    { k: "valveHoldDuty", t: "Valve hold power", unit: "%", min: 30, max: 100, step: 5, help: "Lower = cooler coil" },
+    { k: "motorStallA", t: "Motor end-stop current", unit: "A", min: 0.3, max: 2.1, step: 0.05, help: "Motor flap only" },
+  ] },
+  { group: "Pump / vacuum", items: [
+    { k: "cutIn", t: "Pump starts below", unit: "kPa", min: 5, max: 75, step: 1 },
+    { k: "cutOut", t: "Pump stops at", unit: "kPa", min: 10, max: 80, step: 1, help: "At least 3 kPa above the start" },
+    { k: "pumpStartDuty", t: "Soft-start from", unit: "%", min: 10, max: 100, step: 5 },
+    { k: "pumpRampMs", t: "Soft-start time", unit: "ms", min: 0, max: 5000, step: 100 },
+    { k: "runTimeout", t: "Pump max run time", unit: "s", min: 5, max: 600, step: 5, help: "Longer = fault F2 (leak)" },
+  ] },
+  { group: "Power", items: [
+    { k: "idleSleepMin", t: "Sleep after (engine off)", unit: "min", min: 0, max: 600, step: 1, help: "0 = never sleep" },
+  ] },
+];
+const settingsEdit = {};
+
+function renderSettings() {
+  for (const k in settingsEdit) delete settingsEdit[k];
+  $("setBar").classList.remove("on");
+  $("settingsForm").innerHTML = SETTINGS.map(g => `<div class="card"><h2>${g.group}</h2>` + g.items.map(it => {
+    const v = app.cfg[it.k];
+    let input;
+    if (it.bool) input = `<label class="sw"><input type="checkbox" data-k="${it.k}"${Number(v) ? " checked" : ""}><span></span></label>`;
+    else if (it.opts) input = `<select data-k="${it.k}">${it.opts.map(([val, txt]) => `<option value="${val}"${Number(v) === val ? " selected" : ""}>${txt}</option>`).join("")}</select>`;
+    else input = `<span><input type="number" data-k="${it.k}" value="${v ?? ""}" min="${it.min}" max="${it.max}" step="${it.step}"> <span class="unit">${it.unit}</span></span>`;
+    return `<div class="row"><label>${it.t}${it.help ? `<span class="help">${it.help}</span>` : ""}</label>${input}</div>`;
+  }).join("") + "</div>").join("");
+}
+$("settingsForm").addEventListener("input", e => {
+  const k = e.target.dataset.k;
+  if (!k) return;
+  settingsEdit[k] = e.target.type === "checkbox" ? (e.target.checked ? 1 : 0) : e.target.value;
+  $("setBar").classList.add("on");
+});
+$("btnSetRevert").onclick = renderSettings;
+$("btnSetSave").onclick = async () => {
+  const keys = Object.keys(settingsEdit).filter(k => String(settingsEdit[k]) !== String(app.cfg[k]));
+  // cut-in must stay below cut-out: send the one that keeps the gap first
+  keys.sort((a, b) => (a === "cutOut" && Number(settingsEdit.cutOut) > Number(app.cfg.cutOut) ? -1 : 0) -
+                      (b === "cutOut" && Number(settingsEdit.cutOut) > Number(app.cfg.cutOut) ? -1 : 0));
+  const failed = [];
+  for (const k of keys) {
+    try {
+      await cmdOk(`SET ${k}=${settingsEdit[k]}`);
+    } catch (err) {
+      failed.push(k);
+    }
+  }
+  await loadConfig();
+  toast(failed.length ? "Out of range, not saved: " + failed.join(", ") : "Settings saved", failed.length ? 4500 : 2600);
+};
+
+async function simple(cmd, ok, message, confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  try {
+    await cmdOk(cmd, ok);
+    toast(message);
+  } catch (err) {
+    toast(err.message);
+  }
+}
+$("btnPair").onclick = () => simple("PAIR", "PAIRING", "Pairing open for 2 minutes");
+$("btnForget").onclick = () => simple("FORGET", "BONDS", "All phones forgotten", "Every phone (also this one) must pair again. Continue?");
+$("btnReboot").onclick = async () => {
+  if (!confirm("Restart the controller?")) return;
+  app.link.write("REBOOT").catch(() => {});
+  toast("Restarting…");
+};
+
+// ------------------------------------------------------------------ firmware update
+$("btnOta").onclick = async () => {
+  const file = $("fwFile").files[0];
+  if (!file) {
+    toast("Choose firmware.signed.bin first");
+    return;
+  }
+  const data = new Uint8Array(await file.arrayBuffer());
+  const btn = $("btnOta");
+  btn.disabled = true;
+  try {
+    $("otaText").textContent = "Preparing…";
+    await cmdOk("OTA BEGIN " + data.length, "OTA READY");
+    const chunk = 240;
+    for (let i = 0; i < data.length; i += chunk) {
+      await app.link.writeOta(data.slice(i, i + chunk));
+      if ((i / chunk) % 20 === 0) {
+        const pct = Math.round((100 * i) / data.length);
+        $("otaBar").style.width = pct + "%";
+        $("otaText").textContent = `${pct} %`;
+      }
+    }
+    $("otaBar").style.width = "100%";
+    $("otaText").textContent = "Checking the signature…";
+    const [answer] = await rpc("OTA END", t => t.startsWith("OTA"), 30000);
+    $("otaText").textContent = answer === "OTA OK REBOOT" ? "Done — the controller restarts. Connect again in a moment."
+      : answer === "OTA ERR signature" ? "Refused: this file is not signed by us. Nothing was changed."
+      : "Failed: " + answer + ". Nothing was changed.";
+  } catch (err) {
+    $("otaText").textContent = "Failed: " + err.message;
+  }
+  btn.disabled = false;
+};
+
+// ------------------------------------------------------------------ offline install
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+if (new URLSearchParams(location.search).has("demo")) $("btnDemo").click();
+</script>
+</body>
+</html>
