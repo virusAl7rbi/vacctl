@@ -1,6 +1,6 @@
 // Keeps the page working in the car without mobile data (after the first visit).
 // Bump VERSION whenever a file changes so phones pick up the new page.
-const VERSION = "vacctl-web-0.4.0";
+const VERSION = "vacctl-web-0.4.1";
 const FILES = ["./", "./index.html", "./rules-engine.js", "./manifest.webmanifest", "./logo.svg", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", event => {
@@ -16,6 +16,7 @@ self.addEventListener("activate", event => {
 // Network first (new versions arrive at once), cache when offline.
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
+  if (new URL(event.request.url).pathname.includes("/fw/")) return;   // firmware: always fresh from the network
   event.respondWith(
     fetch(event.request)
       .then(response => {

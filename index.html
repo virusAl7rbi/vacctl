@@ -38,6 +38,7 @@
   button.danger { background: rgba(239,68,68,.15); color: var(--red); }
   button.ghost { background: transparent; color: var(--blue); padding: 6px 8px; }
   button:disabled { opacity: .45; cursor: default; }
+a { color: var(--blue); }
   input, select { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; }
   input[type=number] { width: 92px; }
   input:focus, select:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
@@ -240,10 +241,15 @@
     <div class="card stack">
       <h2>Firmware update</h2>
       <div class="muted">Installed: <b id="fwVer">—</b></div>
-      <div class="muted">Choose <b>firmware.signed.bin</b>. Files that are not signed by us are refused by the controller.
-        Keep the phone close and the page open until it restarts (about 1–2 minutes).</div>
+      <div class="muted">Latest: <b id="fwLatest">checking…</b> <span id="fwLatestNote"></span></div>
+      <div class="muted" id="fwLatestNotes"></div>
+      <button class="primary" id="btnOtaLatest" disabled>Install latest</button>
+      <div class="muted"><a id="fwDownload" href="fw/" download>Download the update file</a> (to keep, or to install from a PC).</div>
+      <div class="muted">Keep the phone close and the page open until it restarts (about 1–2 minutes).
+        Files that are not signed by us are refused by the controller.</div>
+      <div class="muted"><b>Or install a file you downloaded:</b></div>
       <input type="file" id="fwFile" accept=".bin">
-      <button class="primary" id="btnOta">Upload</button>
+      <button id="btnOta">Upload file</button>
       <div class="bar"><div id="otaBar"></div></div>
       <div class="muted" id="otaText"></div>
     </div>
@@ -681,6 +687,7 @@ async function loadConfig() {
   app.cfg = cfg;
   app.rulesMax = cfg.rulesMax || R.MAX_RULES;
   $("fwVer").textContent = cfg.fw || "old (before revD-0.4)";
+  showFwCompare();
   $("legacyNote").style.display = app.legacy ? "block" : "none";
   $("oCan").checked = !!Number(cfg.canEnabled);
   $("oKbps").value = String(cfg.canKbps || 500);
@@ -1086,17 +1093,13 @@ $("btnReboot").onclick = async () => {
 };
 
 // ------------------------------------------------------------------ firmware update
-$("btnOta").onclick = async () => {
-  const file = $("fwFile").files[0];
-  if (!file) {
-    toast("Choose firmware.signed.bin first");
-    return;
-  }
-  const data = new Uint8Array(await file.arrayBuffer());
-  const btn = $("btnOta");
-  btn.disabled = true;
+// Sends a signed image to the controller; the controller checks the signature before switching.
+async function otaUpload(data) {
+  const buttons = [$("btnOta"), $("btnOtaLatest")];
+  buttons.forEach(b => (b.disabled = true));
   try {
     $("otaText").textContent = "Preparing…";
+    $("otaBar").style.width = "0%";
     await cmdOk("OTA BEGIN " + data.length, "OTA READY");
     const chunk = 240;
     for (let i = 0; i < data.length; i += chunk) {
@@ -1116,8 +1119,71 @@ $("btnOta").onclick = async () => {
   } catch (err) {
     $("otaText").textContent = "Failed: " + err.message;
   }
-  btn.disabled = false;
+  $("btnOta").disabled = false;
+  $("btnOtaLatest").disabled = !app.latestFw;
+}
+
+$("btnOta").onclick = async () => {
+  const file = $("fwFile").files[0];
+  if (!file) {
+    toast("Choose the .signed.bin file first");
+    return;
+  }
+  await otaUpload(new Uint8Array(await file.arrayBuffer()));
 };
+
+// Latest signed firmware hosted next to this page (fw/latest.json + fw/<file>).
+async function loadLatestFw() {
+  try {
+    const response = await fetch("fw/latest.json", { cache: "no-store" });
+    if (!response.ok) throw new Error(response.status);
+    const latest = await response.json();
+    app.latestFw = latest;
+    $("fwLatest").textContent = latest.version;
+    $("fwLatestNotes").textContent = latest.notes || "";
+    $("fwDownload").href = "fw/" + latest.file;
+    $("fwDownload").download = latest.file;
+    $("btnOtaLatest").disabled = false;
+    showFwCompare();
+  } catch (err) {
+    app.latestFw = null;
+    $("fwLatest").textContent = "unknown (no internet?)";
+    $("btnOtaLatest").disabled = true;
+  }
+}
+
+function showFwCompare() {
+  const latest = app.latestFw;
+  const installed = $("fwVer").textContent;
+  if (!latest || !installed || installed === "—") {
+    $("fwLatestNote").textContent = "";
+    return;
+  }
+  $("fwLatestNote").textContent = installed.startsWith(latest.version) ? "· you have the latest" : "· update available";
+}
+
+$("btnOtaLatest").onclick = async () => {
+  const latest = app.latestFw;
+  if (!latest) return;
+  if ($("fwVer").textContent.startsWith(latest.version) && !confirm(`The controller already has ${latest.version}. Install it again?`)) return;
+  $("otaText").textContent = "Downloading " + latest.version + "…";
+  try {
+    const response = await fetch("fw/" + latest.file, { cache: "no-store" });
+    if (!response.ok) throw new Error("download failed (" + response.status + ")");
+    const data = new Uint8Array(await response.arrayBuffer());
+    if (data.length !== latest.size) throw new Error("download incomplete");
+    if (crypto.subtle) {
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)))
+        .map(b => b.toString(16).padStart(2, "0")).join("");
+      if (hash !== latest.sha256) throw new Error("download damaged (checksum)");
+    }
+    await otaUpload(data);
+  } catch (err) {
+    $("otaText").textContent = "Failed: " + err.message + ". Nothing was changed.";
+  }
+};
+
+loadLatestFw();
 
 // ------------------------------------------------------------------ offline install
 if ("serviceWorker" in navigator && location.protocol === "https:") {

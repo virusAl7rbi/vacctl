@@ -9,5 +9,5 @@ or on iPhone in the free Bluefy browser. Press **Try demo** to see it without a 
   on your phone after the first connection.
 - New phones pair in the first 2 minutes after the box gets power. One phone is connected at a time.
 - 5 wrong keys in a row lock the box for 1 minute.
-- Firmware updates (works with controller firmware revD-0.4 and newer): use Android or a PC; iPhone/Bluefy may
-  not open files. Only files signed by the maker are accepted.
+- Firmware updates: Update tab > **Install latest** (works on Android, PC and iPhone/Bluefy). Latest file:
+  https://virusal7rbi.github.io/vacctl/fw/vacctl-revD-0.4.1.signed.bin (`fw/latest.json`). Only files signed by the maker are accepted.

@@ -1,0 +1,9 @@
+{
+  "version": "revD-0.4.1",
+  "file": "vacctl-revD-0.4.1.signed.bin",
+  "size": 672704,
+  "sha256": "d14e4d7938c82a7bf2e6b71198478c4e80b8ff12a589988543402939824fe503",
+  "date": "2026-12-12",
+  "notes": "Bluetooth fix: a second phone can no longer disconnect the first phone or stop an update.",
+  "minVersion": "revD-0.3"
+}
