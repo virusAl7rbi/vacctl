@@ -1,6 +1,6 @@
 // Keeps the page working in the car without mobile data (after the first visit).
 // Bump VERSION whenever a file changes so phones pick up the new page.
-const VERSION = "vacctl-web-0.4.1";
+const VERSION = "vacctl-web-0.5";
 const FILES = ["./", "./index.html", "./rules-engine.js", "./manifest.webmanifest", "./logo.svg", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", event => {

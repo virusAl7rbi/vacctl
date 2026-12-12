@@ -225,6 +225,23 @@ a { color: var(--blue); }
     <div id="settingsForm"></div>
     <div class="savebar" id="setBar"><span>Settings changed</span>
       <button id="btnSetRevert">Undo</button><button class="primary" id="btnSetSave">Save</button></div>
+    <div class="card" id="rfCard">
+      <h2><span class="grow">Key fob remote (433 MHz)</span>
+        <label class="sw" id="rfOnWrap"><input type="checkbox" id="rfOn"><span></span></label></h2>
+      <div class="muted" id="rfNote">Cheap 433 MHz fobs with a fixed code (EV1527 / PT2262, the common 2–4 button ones).
+        Each fob button can turn the controller ON, OFF or switch it over. Up to 8 buttons.</div>
+      <div id="rfList"></div>
+      <div id="rfAdd">
+        <div class="row"><label>New button does<span class="help">Choose first, then tap Pair</span></label>
+          <select id="rfAct"><option value="0">ON / OFF (switch over)</option><option value="1">ON</option><option value="2">OFF</option></select></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
+          <button class="primary" id="btnRfLearn">Pair a fob button</button>
+          <button id="btnRfCancel" class="ghost" style="display:none">Cancel</button>
+          <button class="danger" id="btnRfClear">Remove all</button>
+        </div>
+        <div class="muted" id="rfStatus" style="margin-top:6px"></div>
+      </div>
+    </div>
     <div class="card">
       <h2>Controller</h2>
       <div class="row"><label>Add a new phone<span class="help">Opens pairing for 2 minutes (or power the box up)</span></label><button id="btnPair">Open pairing</button></div>
@@ -283,7 +300,7 @@ const FAULTS = [
   "F3 Pressure sensor problem.",
   "F4 Valve not connected — check the valve plug and wires.",
   "F5 Valve over-current / motor stuck.",
-  "F6 Supply voltage out of range.",
+  "F6 Supply voltage out of range (clears itself 5 s after the voltage is back).",
   "F7 Slow leak: pump restarts too often.",
 ];
 const CAN_TEXT = ["off", "listening", "asking the car", "wrong CAN speed?"];
@@ -347,6 +364,13 @@ async function cmdOk(cmd, okPrefix = "OK") {
 }
 
 function onReply(text) {
+  // Messages the controller sends on its own (fob paired / pressed, faults) are never the
+  // answer to a command: handle them here so they cannot be mistaken for one.
+  if (/^(RF (LEARNED|LEARN TIMEOUT|FULL|PRESS)|FAULT )/.test(text)) {
+    log("controller: " + text);
+    onRfEvent(text);
+    return;
+  }
   if (pending) {
     pending.lines.push(text);
     if (pending.isEnd(text)) {
@@ -402,7 +426,10 @@ class DemoLink {
   constructor() {
     this.cfg = { valveMode: 0, switchMode: 0, switchInput: 0, rememberState: 0, activeMeansValveOn: 1,
                  cutIn: 45, cutOut: 55, pumpStartDuty: 35, pumpRampMs: 600, valveHoldDuty: 60, runTimeout: 40,
-                 motorStallA: 1.2, idleSleepMin: 10, canEnabled: 1, canKbps: 500, canProbe: 1, openIsActive: 1 };
+                 motorStallA: 1.2, idleSleepMin: 10, canEnabled: 1, canKbps: 500, canProbe: 1, openIsActive: 1,
+                 rfEnabled: 1, rfMax: 8 };
+    this.rf = [{ c: "5A3C11", a: 0 }];
+    this.rfTimer = null;
     this.rules = [R.cloneRule(R.PRESETS[3].rule), R.cloneRule(R.PRESETS[0].rule)];
     this.engine = new R.RuleEngine();
     this.user = false;
@@ -447,7 +474,7 @@ class DemoLink {
     if (c === "CONFIG") {
       const entries = Object.entries(this.cfg).map(([k, v]) => `"${k}":${v}`);
       this.reply(`{"cfg":1,${entries.slice(0, 9).join(",")}}`);
-      this.reply(`{"cfg":1,${entries.slice(9).join(",")},"rulesMax":8,"fw":"revD-0.4 demo","end":1}`);
+      this.reply(`{"cfg":1,${entries.slice(9).join(",")},"rulesMax":8,"fw":"revD-0.5 demo","end":1}`);
       return;
     }
     if (c.startsWith("SET ")) {
@@ -493,6 +520,43 @@ class DemoLink {
     if (c === "PAIR") return this.reply("PAIRING OPEN");
     if (c === "FORGET") return this.reply("BONDS CLEARED");
     if (c === "REBOOT") return this.reply("OK");
+    if (c === "RF") {
+      this.rf.forEach((b, i) => this.reply(JSON.stringify({ rf: i, c: b.c, a: b.a })));
+      return this.reply(`{"rfs":${this.rf.length},"max":8,"on":${this.cfg.rfEnabled},"learn":${this.rfTimer ? 1 : 0}}`);
+    }
+    if (c.startsWith("RF LEARN ")) {
+      if (this.rf.length >= 8) return this.reply("ERR full");
+      const act = Number(c.slice(9));
+      clearTimeout(this.rfTimer);
+      this.rfTimer = setTimeout(() => {           // demo: pretend a fob button was pressed after 3 s
+        this.rfTimer = null;
+        const code = Math.floor(Math.random() * 0xffffff).toString(16).toUpperCase().padStart(6, "0");
+        this.rf.push({ c: code, a: act });
+        this.reply(`RF LEARNED ${this.rf.length - 1} ${code} ${act}`);
+      }, 3000);
+      return this.reply("RF LEARNING");
+    }
+    if (c === "RF CANCEL") {
+      clearTimeout(this.rfTimer);
+      this.rfTimer = null;
+      return ok();
+    }
+    if (c.startsWith("RF ACT ")) {
+      const [i, a] = c.slice(7).split(" ").map(Number);
+      if (!this.rf[i]) return this.reply("ERR index");
+      this.rf[i].a = a;
+      return ok();
+    }
+    if (c.startsWith("RF DEL ")) {
+      const i = Number(c.slice(7));
+      if (!this.rf[i]) return this.reply("ERR index");
+      this.rf.splice(i, 1);
+      return ok();
+    }
+    if (c === "RF CLEAR") {
+      this.rf = [];
+      return ok();
+    }
     return this.reply("ERR unknown");
   }
   tick() {
@@ -573,6 +637,7 @@ async function afterConnect(name, demo) {
   showPage(location.hash.replace("#", "") || "home");
   await loadConfig();
   if (!app.legacy) await loadRules();
+  await loadRf();
 }
 
 function onDisconnected() {
@@ -1085,6 +1150,140 @@ async function simple(cmd, ok, message, confirmText) {
   }
 }
 $("btnPair").onclick = () => simple("PAIR", "PAIRING", "Pairing open for 2 minutes");
+
+// ------------------------------------------------------------------ 433 MHz key fob
+const RF_ACTS = ["ON / OFF (switch over)", "ON", "OFF"];
+app.rf = { list: [], max: 8, supported: false, learnUntil: 0 };
+
+async function loadRf() {
+  app.rf.supported = app.cfg.rfEnabled !== undefined;     // revD-0.5 and newer
+  app.rf.list = [];
+  if (app.rf.supported) {
+    try {
+      const lines = await rpc("RF", t => t.startsWith('{"rfs"') || t.startsWith("ERR"));
+      for (const line of lines) {
+        if (line.startsWith('{"rf"')) app.rf.list.push(JSON.parse(line));
+        if (line.startsWith('{"rfs"')) app.rf.max = JSON.parse(line).max;
+      }
+    } catch (err) {
+      log("RF list: " + err.message);
+    }
+  }
+  renderRf();
+}
+
+function rfRow(button, i) {
+  const options = RF_ACTS.map((text, a) => `<option value="${a}"${a === button.a ? " selected" : ""}>${text}</option>`).join("");
+  return `<div class="row"><label>Button ${i + 1}<span class="help">code ${esc(button.c)}</span></label>` +
+    `<span style="display:flex; gap:6px"><select data-rfact="${i}">${options}</select>` +
+    `<button class="ghost" data-rfdel="${i}">Remove</button></span></div>`;
+}
+
+function renderRf() {
+  const rf = app.rf;
+  $("rfOnWrap").style.display = rf.supported ? "" : "none";
+  $("rfAdd").style.display = rf.supported ? "" : "none";
+  $("rfOn").checked = !!Number(app.cfg.rfEnabled);
+  if (!rf.supported) {
+    $("rfList").innerHTML = `<div class="muted">This controller runs older firmware. Open <b>Update</b> and install revD-0.5 or newer to use a key fob.</div>`;
+    return;
+  }
+  $("rfList").innerHTML = rf.list.length ? rf.list.map(rfRow).join("") : `<div class="muted" style="margin:8px 0">No fob paired yet.</div>`;
+  const waiting = Date.now() < rf.learnUntil;
+  $("btnRfLearn").disabled = rf.list.length >= rf.max || waiting;
+  $("btnRfCancel").style.display = waiting ? "" : "none";
+  $("btnRfClear").disabled = !rf.list.length;
+}
+
+function rfCountdown() {
+  const left = Math.ceil((app.rf.learnUntil - Date.now()) / 1000);
+  if (left <= 0) return;
+  $("rfStatus").innerHTML = `<b>Press the fob button now</b> (${left} s). Hold it about 1 second. The controller light blinks while it waits.`;
+  clearTimeout(rfCountdown.timer);
+  rfCountdown.timer = setTimeout(rfCountdown, 500);
+}
+
+function rfStopWaiting(text) {
+  app.rf.learnUntil = 0;
+  clearTimeout(rfCountdown.timer);
+  $("rfStatus").innerHTML = text;
+  renderRf();
+}
+
+function onRfEvent(text) {
+  if (text.startsWith("RF LEARNED")) {
+    const [, , index, code] = text.split(" ");
+    rfStopWaiting(`Paired as button ${Number(index) + 1} (code ${esc(code)}). Press it to try.`);
+    toast("Fob button paired");
+    loadRf();
+  } else if (text === "RF LEARN TIMEOUT") {
+    rfStopWaiting("No fob signal in 20 s. Hold the fob closer to the box and press longer, then try again. " +
+      "Only 433 MHz fixed-code fobs work (not 315 MHz, not rolling-code car keys).");
+  } else if (text === "RF FULL") {
+    rfStopWaiting("8 buttons already paired: remove one first.");
+  } else if (text.startsWith("RF PRESS")) {
+    toast("Fob: " + text.slice(9));
+  } else if (text.startsWith("FAULT F6 CLEARED")) {
+    toast("Supply voltage back to normal");
+  }
+}
+
+$("rfOn").onchange = e => setNow("rfEnabled", e.target.checked ? 1 : 0, "Key fob remote");
+$("btnRfLearn").onclick = async () => {
+  try {
+    await cmdOk("RF LEARN " + $("rfAct").value, "RF LEARNING");
+  } catch (err) {
+    toast(/full/.test(err.message) ? "8 buttons already paired: remove one first" : err.message);
+    return;
+  }
+  app.rf.learnUntil = Date.now() + 20000;
+  renderRf();
+  rfCountdown();
+  setTimeout(() => {                         // in case the timeout message was missed
+    if (app.rf.learnUntil && Date.now() >= app.rf.learnUntil) rfStopWaiting("Pairing time is over.");
+  }, 21500);
+};
+$("btnRfCancel").onclick = async () => {
+  try {
+    await cmdOk("RF CANCEL");
+  } catch (err) {
+    log(err.message);
+  }
+  rfStopWaiting("Pairing cancelled.");
+};
+$("btnRfClear").onclick = async () => {
+  if (!confirm("Remove all paired fob buttons?")) return;
+  try {
+    await cmdOk("RF CLEAR");
+    toast("All fob buttons removed");
+  } catch (err) {
+    toast(err.message);
+  }
+  await loadRf();
+};
+$("rfList").addEventListener("change", async e => {
+  const i = e.target.dataset.rfact;
+  if (i === undefined) return;
+  try {
+    await cmdOk(`RF ACT ${i} ${e.target.value}`);
+    toast("Button " + (Number(i) + 1) + " saved");
+  } catch (err) {
+    toast(err.message);
+  }
+  await loadRf();
+});
+$("rfList").addEventListener("click", async e => {
+  const i = e.target.dataset.rfdel;
+  if (i === undefined) return;
+  if (!confirm("Remove button " + (Number(i) + 1) + "?")) return;
+  try {
+    await cmdOk("RF DEL " + i);
+    toast("Button removed");
+  } catch (err) {
+    toast(err.message);
+  }
+  await loadRf();
+});
 $("btnForget").onclick = () => simple("FORGET", "BONDS", "All phones forgotten", "Every phone (also this one) must pair again. Continue?");
 $("btnReboot").onclick = async () => {
   if (!confirm("Restart the controller?")) return;
@@ -1152,20 +1351,38 @@ async function loadLatestFw() {
   }
 }
 
+// "revD-0.4.1" -> [0, 4, 1]; compares number by number (0.10 is newer than 0.9).
+function fwNumbers(version) {
+  const match = String(version).match(/(\d+(?:\.\d+)*)/);
+  return match ? match[1].split(".").map(Number) : [];
+}
+function fwCompare(a, b) {
+  const x = fwNumbers(a), y = fwNumbers(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
 function showFwCompare() {
   const latest = app.latestFw;
   const installed = $("fwVer").textContent;
-  if (!latest || !installed || installed === "—") {
+  if (!latest || !installed || installed === "—" || !fwNumbers(installed).length) {
     $("fwLatestNote").textContent = "";
     return;
   }
-  $("fwLatestNote").textContent = installed.startsWith(latest.version) ? "· you have the latest" : "· update available";
+  const cmp = fwCompare(installed, latest.version);
+  $("fwLatestNote").textContent = cmp === 0 ? "· you have the latest" : cmp > 0 ? "· yours is newer (test build)" : "· update available";
 }
 
 $("btnOtaLatest").onclick = async () => {
   const latest = app.latestFw;
   if (!latest) return;
-  if ($("fwVer").textContent.startsWith(latest.version) && !confirm(`The controller already has ${latest.version}. Install it again?`)) return;
+  const installed = $("fwVer").textContent;
+  const cmp = fwNumbers(installed).length ? fwCompare(installed, latest.version) : -1;
+  if (cmp === 0 && !confirm(`The controller already has ${latest.version}. Install it again?`)) return;
+  if (cmp > 0 && !confirm(`The controller has a newer version (${installed}). Go back to ${latest.version}? Fob buttons and newer settings may stop working.`)) return;
   $("otaText").textContent = "Downloading " + latest.version + "…";
   try {
     const response = await fetch("fw/" + latest.file, { cache: "no-store" });
